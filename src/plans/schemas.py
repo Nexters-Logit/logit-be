@@ -17,6 +17,7 @@ class PlanResponse(BaseModel):
     is_recommended: bool = Field(description="추천 플랜으로 강조 표시할지 여부")
     is_free: bool = Field(description="무료 플랜 여부")
     display_order: int = Field(description="플랜 목록 노출 순서(오름차순)")
+    show_on_mobile: bool = Field(description="모바일 화면에 노출할지 여부")
 
     @classmethod
     def from_model(cls, plan: object) -> "PlanResponse":
@@ -34,4 +35,5 @@ class PlanResponse(BaseModel):
             is_recommended=plan.is_recommended,
             is_free=plan.is_free,
             display_order=plan.display_order,
+            show_on_mobile=plan.show_on_mobile,
         )
