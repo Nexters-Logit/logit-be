@@ -62,18 +62,18 @@ async def get_payment_history(
     return await service.get_payment_history(session, current_user.id)
 
 
-@router.delete("/cancel/{sub_type}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/cancel/{sub_type}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    include_in_schema=False,
+    summary="구독 취소 (레거시, 하위 호환용 — DELETE /subscriptions/{sub_type} 사용 권장)",
+)
 async def cancel_subscription(
     sub_type: SubscriptionType,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_async_db),
 ) -> None:
-    """
-    구독을 취소한다.
-
-    - PayApp 정기결제 해지 + DB 구독 비활성화
-    - 활성 구독이 없으면 404를 반환한다.
-    """
+    """구독 취소 (레거시 경로, 하위 호환용). 신규 클라이언트는 DELETE /subscriptions/{sub_type} 사용."""
     try:
         await service.cancel_subscription(session, current_user.id, sub_type)
     except ValueError as e:
