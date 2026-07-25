@@ -51,6 +51,11 @@ class QuestionUpdate(BaseModel):
     question: str | None = Field(None, description="문항 내용")
     max_length: int | None = Field(None, description="글자수 제한")
     answer: str | None = Field(None, description="답변 내용")
+    is_completed: bool | None = Field(
+        None,
+        description="작성완료 여부. 보낸 값으로 정확히 설정된다(토글 아님). "
+        "레거시 PATCH .../complete는 이 값을 반전시키는 토글로 계속 동작한다.",
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -58,6 +63,7 @@ class QuestionUpdate(BaseModel):
                 "question": "지원 동기와 입사 후 포부를 작성해 주세요.",
                 "max_length": 800,
                 "answer": "저는 카카오에서 사용자 경험을 개선하고 싶습니다..",
+                "is_completed": True,
             }
         }
     )

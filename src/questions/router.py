@@ -165,7 +165,7 @@ async def update_question(
     "/{question_id}/complete",
     response_model=QuestionRead,
     responses=RESPONSES_CRUD_WITH_AUTH,
-    summary="문항 작성완료 토글",
+    summary="문항 작성완료 토글 (레거시, 하위 호환용 — PATCH /{question_id}에 is_completed 지정 권장)",
 )
 async def toggle_question_complete(
     project_id: UUID,
@@ -174,11 +174,14 @@ async def toggle_question_complete(
     current_user: ActiveUser,
 ):
     """
-    문항의 작성완료 상태를 토글합니다.
+    문항의 작성완료 상태를 토글합니다 (레거시 경로, 하위 호환용).
 
     - **project_id**: 프로젝트의 UUID
     - **question_id**: 토글할 문항의 UUID
     - `is_completed`가 `False`이면 `True`로, `True`이면 `False`로 변경
+    - 토글이라 멱등하지 않음(PATCH 원칙과 안 맞음) — 신규 클라이언트는
+      `PATCH /{question_id}`에 `{"is_completed": true/false}`를 명시적으로
+      보내는 방식을 사용할 것.
     """
     question = await service.get_question(
         session=session,
