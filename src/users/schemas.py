@@ -74,5 +74,33 @@ class UserPublic(UserBase):
     )
 
 
+class ReferralInfoResponse(BaseModel):
+    """내 초대 코드 및 초대 현황."""
+
+    code: str = Field(..., description="내 초대 코드")
+    invited_count: int = Field(..., description="내 초대 코드로 가입한 인원 수")
+
+
+class ReferralCodeRedeemRequest(BaseModel):
+    """초대 코드 입력 요청."""
+
+    code: str = Field(..., description="입력할 초대 코드")
+
+
+class ReferralCodeRedeemResponse(BaseModel):
+    """초대 코드 입력 결과."""
+
+    message: str = Field(..., description="결과 메시지")
+
+
 # Re-export OAuthProvider for convenience
-__all__ = ["UserBase", "UserCreate", "UserUpdate", "UserPublic", "OAuthProvider"]
+__all__ = [
+    "UserBase",
+    "UserCreate",
+    "UserUpdate",
+    "UserPublic",
+    "OAuthProvider",
+    "ReferralInfoResponse",
+    "ReferralCodeRedeemRequest",
+    "ReferralCodeRedeemResponse",
+]
