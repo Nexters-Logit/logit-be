@@ -17,7 +17,7 @@ from src.tokens.service import credit, debit
 
 from .llm_service import generate_ai_response_stream
 from .models import Chat, ChatRole
-from .schemas import ChatHistoryItem, ChatHistoryResponse
+from .schemas import ChatHistoryItem, ChatHistoryResponse, ChatMessagesResponse
 
 logger = logging.getLogger(__name__)
 
@@ -238,17 +238,18 @@ async def get_chat_history_by_question(
     return list(result.scalars().all())
 
 
-async def get_chat_history_response(
+async def _fetch_chat_messages_page(
     db: AsyncSession,
     question_id: UUID,
     user_id: UUID,
-    cursor: str | None = None,
-    size: int = 20,
-    remaining_chats: int | None = None,
-    remaining_drafts: int | None = None,
-) -> ChatHistoryResponse | None:
-    """채팅 히스토리 조회 (Cursor 기반 페이지네이션)"""
-
+    cursor: str | None,
+    size: int,
+) -> tuple[Question, list[Chat], bool, str | None, list[str]] | None:
+    """
+    문항 소유권을 확인한 뒤, Cursor 기반으로 채팅 메시지 한 페이지를 조회한다.
+    (question, messages, has_more, next_cursor, latest_experience_ids) 반환,
+    문항이 없으면 None. 소유자가 아니면 ForbiddenError.
+    """
     # 1. Question 조회
     question_stmt = select(Question).where(Question.id == question_id)
     question_result = await db.execute(question_stmt)
@@ -259,15 +260,7 @@ async def get_chat_history_response(
     if question.user_id != user_id:
         raise ForbiddenError()
 
-    # 2. Project 조회
-    project_stmt = select(Project).where(Project.id == question.project_id)
-    project_result = await db.execute(project_stmt)
-    project = project_result.scalar_one_or_none()
-
-    if not project:
-        return None
-
-    # 3. ChatMessage 조회 (Cursor 기반 페이지네이션)
+    # 2. ChatMessage 조회 (Cursor 기반 페이지네이션)
     # 최신 메시지부터 역순으로 조회 (채팅 UI 특성상)
     messages_stmt = select(Chat).where(Chat.question_id == question_id)
 
@@ -310,39 +303,97 @@ async def get_chat_history_response(
     if has_more and messages:
         next_cursor = str(messages[0].id)  # 가장 오래된 메시지 ID (역순이므로 첫 번째)
 
-    # 4. 가장 최근 experience_ids 조회 (역순으로 찾기)
-    latest_experience_ids = []
+    # 3. 가장 최근 experience_ids 조회 (역순으로 찾기)
+    latest_experience_ids: list[str] = []
     for msg in reversed(messages):
         if msg.experience_ids:
             latest_experience_ids = msg.experience_ids
             break
 
-    # 5. project_name 생성: "company_job"
-    project_name = f"{project.company}_{project.job_position}"
+    return question, messages, has_more, next_cursor, latest_experience_ids
 
-    # 6. created_at
-    project_created_at = project.created_at
 
-    # 7. 응답 생성
+def _to_chat_history_items(messages: list[Chat]) -> list[ChatHistoryItem]:
+    return [
+        ChatHistoryItem(
+            id=msg.id,
+            role=msg.role.value,
+            content=msg.content,
+            is_draft=msg.is_draft,
+            created_at=msg.created_at,
+        )
+        for msg in messages
+    ]
+
+
+async def get_chat_history_response(
+    db: AsyncSession,
+    question_id: UUID,
+    user_id: UUID,
+    cursor: str | None = None,
+    size: int = 20,
+    remaining_chats: int | None = None,
+    remaining_drafts: int | None = None,
+) -> ChatHistoryResponse | None:
+    """
+    채팅 히스토리 조회 (Cursor 기반 페이지네이션).
+
+    하위 호환을 위해 유지되는 API — 프로젝트/문항/사용량까지 한 응답에 담는다.
+    신규 클라이언트는 채팅 메시지만 필요하면 get_chat_messages_response를,
+    프로젝트/문항 정보는 각각의 전용 API를 사용할 것.
+    """
+    page = await _fetch_chat_messages_page(db, question_id, user_id, cursor, size)
+    if page is None:
+        return None
+    question, messages, has_more, next_cursor, latest_experience_ids = page
+
+    # Project 조회
+    project_stmt = select(Project).where(Project.id == question.project_id)
+    project_result = await db.execute(project_stmt)
+    project = project_result.scalar_one_or_none()
+
+    if not project:
+        return None
+
     return ChatHistoryResponse(
-        project_name=project_name,
-        project_created_at=project_created_at,
+        project_name=f"{project.company}_{project.job_position}",
+        project_created_at=project.created_at,
         question_id=question.id,
         question=question.question,
         answer=question.answer,
-        chats=[
-            ChatHistoryItem(
-                id=msg.id,
-                role=msg.role.value,
-                content=msg.content,
-                is_draft=msg.is_draft,
-                created_at=msg.created_at
-            )
-            for msg in messages
-        ],
+        chats=_to_chat_history_items(messages),
         experience_ids=latest_experience_ids,
         next_cursor=next_cursor,
         has_more=has_more,
         remaining_chats=remaining_chats,
         remaining_drafts=remaining_drafts,
+    )
+
+
+async def get_chat_messages_response(
+    db: AsyncSession,
+    project_id: UUID,
+    question_id: UUID,
+    user_id: UUID,
+    cursor: str | None = None,
+    size: int = 20,
+) -> ChatMessagesResponse | None:
+    """
+    채팅 메시지만 반환하는 경량 조회 (Cursor 기반 페이지네이션).
+
+    프로젝트/문항/사용량 정보는 포함하지 않는다 — 각각 전용 API를 사용한다.
+    """
+    page = await _fetch_chat_messages_page(db, question_id, user_id, cursor, size)
+    if page is None:
+        return None
+    question, messages, has_more, next_cursor, latest_experience_ids = page
+
+    if question.project_id != project_id:
+        return None
+
+    return ChatMessagesResponse(
+        chats=_to_chat_history_items(messages),
+        experience_ids=latest_experience_ids,
+        next_cursor=next_cursor,
+        has_more=has_more,
     )
