@@ -11,8 +11,6 @@ if TYPE_CHECKING:
     from langchain_anthropic import ChatAnthropic
     from langchain_openai import ChatOpenAI
 
-    from src.subscription.usage import UsageLimiter
-
 from src.config import settings
 
 
@@ -73,15 +71,3 @@ def get_llm_provider() -> LLMProvider:
 
 
 LLMDep = Annotated[LLMProvider, Depends(get_llm_provider)]
-
-
-async def get_usage_limiter() -> UsageLimiter:
-    """UsageLimiter 인스턴스 반환"""
-    from src.database import get_redis
-    from src.subscription.usage import UsageLimiter
-
-    redis = await get_redis()
-    return UsageLimiter(redis)
-
-
-UsageLimiterDep = Annotated["UsageLimiter", Depends(get_usage_limiter)]
