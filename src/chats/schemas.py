@@ -143,3 +143,28 @@ class ChatHistoryResponse(BaseModel):
             ]
         }
     }
+
+
+class ChatMessagesResponse(BaseModel):
+    """
+    채팅 메시지 목록 조회 응답 (Cursor 기반 페이지네이션).
+
+    ChatHistoryResponse와 달리 채팅 메시지만 포함한다. 프로젝트 정보는
+    GET /projects/{project_id}, 문항/저장된 답변은
+    GET /projects/{project_id}/questions/{question_id}, 남은 토큰은
+    GET /tokens/balance 를 각각 사용한다.
+    """
+
+    chats: list[ChatHistoryItem]
+    experience_ids: list[str] = Field(
+        default=[],
+        description="가장 최근 메시지에 선택된 경험 UUID 목록"
+    )
+    next_cursor: str | None = Field(
+        default=None,
+        description="다음 페이지 조회용 cursor (없으면 마지막 페이지)"
+    )
+    has_more: bool = Field(
+        default=False,
+        description="더 많은 데이터가 있는지 여부"
+    )
