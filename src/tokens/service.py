@@ -11,6 +11,8 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.database import get_redis
+from src.plans.service import get_plan_config
 from src.subscription.models import Subscription
 
 from .constants import (
@@ -205,7 +207,12 @@ async def ensure_monthly_tokens(
         return False, 0, token
 
     plan = _plan_key(subscription)
-    amount = PLAN_MONTHLY_TOKENS[plan]
+    redis = await get_redis()
+    plan_config = await get_plan_config(
+        session, redis, f"logit:{plan}",
+        fallback_monthly_tokens=PLAN_MONTHLY_TOKENS[plan],
+    )
+    amount = plan_config.monthly_tokens
 
     token.balance += amount
     token.last_monthly_grant_at = datetime.now(timezone.utc)

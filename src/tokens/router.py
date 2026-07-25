@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter
 
 from src.database import get_redis
+from src.plans.service import get_plan_config
 from src.subscription.models import SubscriptionType
 from src.subscription.service import get_active_subscription
 from src.users.dependencies import ActiveUser, SessionDep
@@ -44,9 +45,10 @@ async def get_token_balance(
 
     was_granted, granted_amount, token = await ensure_monthly_tokens(session, current_user.id, subscription)
 
+    redis = await get_redis()
+
     attendance_received = False
     try:
-        redis = await get_redis()
         attendance_received, _ = await check_in(session, current_user.id, redis)
     except Exception:
         logger.exception("Attendance auto check-in failed: user=%s", current_user.id)
@@ -59,13 +61,18 @@ async def get_token_balance(
     if subscription and subscription.is_active:
         plan = subscription.plan.value
 
+    plan_config = await get_plan_config(
+        session, redis, f"logit:{plan}",
+        fallback_monthly_tokens=PLAN_MONTHLY_TOKENS[plan],
+    )
+
     balance = token.balance
     await session.commit()
 
     return TokenBalanceResponse(
         balance=balance,
         plan=plan,
-        monthly_tokens=PLAN_MONTHLY_TOKENS[plan],
+        monthly_tokens=plan_config.monthly_tokens,
         monthly_grant_received=was_granted,
         monthly_grant_amount=granted_amount,
         signup_bonus_received=signup_bonus_amount > 0,

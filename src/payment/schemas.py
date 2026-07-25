@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from src.subscription.models import SubscriptionPlan, SubscriptionType
 
@@ -12,9 +12,14 @@ _PHONE_RE = re.compile(r"^01[0-9]{8,9}$")
 
 
 class PaymentInitiateRequest(BaseModel):
-    subscription_type: SubscriptionType
-    plan: SubscriptionPlan
-    phone: str  # 구매자 전화번호 (PayApp recvphone 필수)
+    subscription_type: SubscriptionType = Field(description="결제할 구독 상품 종류 (logit 또는 mcp)")
+    plan: SubscriptionPlan = Field(
+        description="결제할 플랜. subscription_type=mcp면 basic만, logit이면 lite/pro만 허용"
+    )
+    phone: str = Field(
+        description="구매자 휴대폰 번호. 숫자만 남긴 01012345678 형식으로 정규화되어 저장되며, "
+        "PG사(PayApp) 결제 요청의 필수 파라미터(recvphone)로 전달됨"
+    )
 
     @field_validator("phone")
     @classmethod
@@ -39,8 +44,8 @@ class PaymentInitiateRequest(BaseModel):
 
 
 class PaymentInitiateResponse(BaseModel):
-    payurl: str
-    rebill_no: str
+    payurl: str = Field(description="결제사(PayApp) 결제 진행 페이지 URL. 클라이언트는 이 URL로 이동/리다이렉트해야 함")
+    rebill_no: str = Field(description="정기결제(재청구) 식별을 위해 결제사가 발급한 빌링 번호")
 
 
 PAY_STATE_LABEL: dict[int, str] = {
@@ -53,19 +58,24 @@ PAY_STATE_LABEL: dict[int, str] = {
 
 
 class PaymentHistoryItem(BaseModel):
-    id: UUID
-    subscription_type: str
-    plan: str
-    amount: int
-    pay_state: int | None
-    pay_state_label: str | None
-    paid_at: datetime | None
-    created_at: datetime
-    card_name: str | None
-    card_number: str | None
-    receipt_url: str | None
-    subscription_started_at: datetime | None
-    subscription_expires_at: datetime | None
+    id: UUID = Field(description="결제 기록 ID")
+    subscription_type: str = Field(description="구독 상품 종류 (logit 또는 mcp)")
+    plan: str = Field(description="결제 시점의 플랜 키")
+    amount: int = Field(description="결제 금액(원, KRW)")
+    pay_state: int | None = Field(
+        description="결제사(PayApp)가 내려주는 원본 상태 코드. 의미는 pay_state_label 참고 "
+        "(4=결제완료, 8/32=취소, 9/64=환불)"
+    )
+    pay_state_label: str | None = Field(description="pay_state를 한글로 변환한 라벨")
+    paid_at: datetime | None = Field(description="실제 결제 승인 일시. 아직 승인 전이면 None")
+    created_at: datetime = Field(description="결제 기록 생성 일시")
+    card_name: str | None = Field(description="결제에 사용된 카드사명")
+    card_number: str | None = Field(
+        description="결제사가 전달한 카드 식별 문자열. 마스킹 형식은 결제사(PayApp) 정책을 따름"
+    )
+    receipt_url: str | None = Field(description="결제 영수증 조회 URL")
+    subscription_started_at: datetime | None = Field(description="이 결제로 시작된 구독의 시작 일시")
+    subscription_expires_at: datetime | None = Field(description="이 결제로 연장된 구독의 만료 일시")
 
     @classmethod
     def from_record(cls, record: object) -> "PaymentHistoryItem":
