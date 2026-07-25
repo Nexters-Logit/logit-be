@@ -1,5 +1,7 @@
 """구독 API 엔드포인트."""
 
+import logging
+
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
@@ -9,6 +11,7 @@ from src.common.responses import (
     create_responses,
 )
 from src.database import get_redis
+from src.payment import service as payment_service
 from src.payment.plans import PLANS
 from src.payment.plans import plan_key as make_plan_key
 from src.plans.service import get_plan_config
@@ -22,12 +25,43 @@ from .service import (
     get_subscription_by_type,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class McpTokenResponse(BaseModel):
     token: str
 
 
 router = APIRouter()
+
+
+async def _cancel_subscription(sub_type: SubscriptionType, current_user: ActiveUser, session: SessionDep) -> None:
+    try:
+        await payment_service.cancel_subscription(session, current_user.id, sub_type)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except Exception as e:
+        logger.error("구독 취소 오류: %s", e)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+
+
+@router.delete(
+    "/{sub_type}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="구독 취소",
+)
+async def cancel_subscription(
+    sub_type: SubscriptionType,
+    current_user: ActiveUser,
+    session: SessionDep,
+) -> None:
+    """
+    구독을 취소한다.
+
+    - PayApp 정기결제 해지 + DB 구독 비활성화
+    - 활성 구독이 없으면 404를 반환한다.
+    """
+    await _cancel_subscription(sub_type, current_user, session)
 
 
 @router.get(
