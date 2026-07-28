@@ -1,7 +1,6 @@
 """사용자 API 엔드포인트"""
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
 
 from src.common.responses import RESPONSES_CRUD_WITH_AUTH
 from src.users import schemas, service
@@ -11,30 +10,19 @@ from src.users.referral import apply_referral_code, get_referral_stats
 router = APIRouter()
 
 
-class ReferralInfoResponse(BaseModel):
-    code: str
-    invited_count: int
-
-
-class ApplyReferralRequest(BaseModel):
-    code: str
-
-
-@router.get("/referral", response_model=ReferralInfoResponse)
+@router.get("/referral", response_model=schemas.ReferralInfoResponse)
 async def get_my_referral(current_user: ActiveUser, session: SessionDep):
     """내 초대 코드 및 초대 현황 조회."""
     stats = await get_referral_stats(session, current_user)
     await session.commit()
-    return ReferralInfoResponse(**stats)
+    return schemas.ReferralInfoResponse(**stats)
 
 
-@router.post("/referral/apply", status_code=status.HTTP_200_OK)
-async def apply_referral(
-    body: ApplyReferralRequest,
+async def _redeem_referral_code(
+    body: schemas.ReferralCodeRedeemRequest,
     current_user: ActiveUser,
     session: SessionDep,
-):
-    """초대 코드 입력 (양쪽 +10토큰)."""
+) -> schemas.ReferralCodeRedeemResponse:
     result = await apply_referral_code(session, current_user, body.code)
     if not result["success"]:
         await session.rollback()
@@ -46,7 +34,38 @@ async def apply_referral(
         if reason == "self_referral":
             raise HTTPException(status_code=400, detail="자신의 초대 코드는 사용할 수 없습니다.")
     await session.commit()
-    return {"message": "초대 코드 적용 완료"}
+    return schemas.ReferralCodeRedeemResponse(message="초대 코드 적용 완료")
+
+
+@router.post(
+    "/me/referral-code",
+    response_model=schemas.ReferralCodeRedeemResponse,
+    status_code=status.HTTP_200_OK,
+    summary="초대 코드 입력",
+)
+async def redeem_referral_code(
+    body: schemas.ReferralCodeRedeemRequest,
+    current_user: ActiveUser,
+    session: SessionDep,
+):
+    """초대 코드 입력 (양쪽 +10토큰)."""
+    return await _redeem_referral_code(body, current_user, session)
+
+
+@router.post(
+    "/referral/apply",
+    response_model=schemas.ReferralCodeRedeemResponse,
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+    summary="초대 코드 입력 (레거시, 하위 호환용 — POST /users/me/referral-code 사용 권장)",
+)
+async def apply_referral(
+    body: schemas.ReferralCodeRedeemRequest,
+    current_user: ActiveUser,
+    session: SessionDep,
+):
+    """초대 코드 입력 (레거시 경로, 하위 호환용). 신규 클라이언트는 POST /users/me/referral-code 사용."""
+    return await _redeem_referral_code(body, current_user, session)
 
 
 @router.get(

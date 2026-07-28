@@ -242,10 +242,36 @@ def delete_experience(
 
 
 @router.get(
-    "/match-question/{question_id}",
+    "/matches",
     response_model=ExperienceQuestionMatchResult,
     responses=RESPONSES_CRUD_WITH_AUTH,
     summary="문항과 매칭되는 경험 조회",
+)
+async def get_experience_matches(
+    current_user: ActiveUser,
+    qdrant_client: QdrantDep,
+    session: SessionDep,
+    question_id: UUID = Query(..., description="매칭 기준이 되는 문항 ID"),
+) -> ExperienceQuestionMatchResult:
+    """
+    특정 문항(question)과 연결된 프로젝트 정보를 기반으로 사용자의 모든 경험을 유사도 점수와 함께 반환합니다.
+
+    - **question_id**: 문항 ID (UUID, 쿼리 파라미터)
+
+    문항 내용과 프로젝트(회사, 직무, 채용공고) 정보를 결합하여 임베딩을 생성하고,
+    사용자의 모든 경험과 비교하여 유사도 점수를 계산합니다.
+    결과는 유사도가 높은 순서로 정렬되어 반환됩니다.
+    각 경험은 format_type 필드를 포함하여 STAR/PSI/FREE 형식을 구분할 수 있습니다.
+    """
+    return await _get_experience_matches(question_id, current_user, qdrant_client, session)
+
+
+@router.get(
+    "/match-question/{question_id}",
+    response_model=ExperienceQuestionMatchResult,
+    responses=RESPONSES_CRUD_WITH_AUTH,
+    include_in_schema=False,
+    summary="문항과 매칭되는 경험 조회 (레거시, 하위 호환용 — GET /experiences/matches?question_id= 사용 권장)",
 )
 async def get_experiences_by_question(
     question_id: UUID,
@@ -253,16 +279,16 @@ async def get_experiences_by_question(
     qdrant_client: QdrantDep,
     session: SessionDep,
 ) -> ExperienceQuestionMatchResult:
-    """
-    특정 문항(question)과 연결된 프로젝트 정보를 기반으로 사용자의 모든 경험을 유사도 점수와 함께 반환합니다.
+    """문항과 매칭되는 경험 조회 (레거시 경로, 하위 호환용). 신규 클라이언트는 GET /experiences/matches?question_id= 사용."""
+    return await _get_experience_matches(question_id, current_user, qdrant_client, session)
 
-    - **question_id**: 문항 ID (UUID)
 
-    문항 내용과 프로젝트(회사, 직무, 채용공고) 정보를 결합하여 임베딩을 생성하고,
-    사용자의 모든 경험과 비교하여 유사도 점수를 계산합니다.
-    결과는 유사도가 높은 순서로 정렬되어 반환됩니다.
-    각 경험은 format_type 필드를 포함하여 STAR/PSI/FREE 형식을 구분할 수 있습니다.
-    """
+async def _get_experience_matches(
+    question_id: UUID,
+    current_user: ActiveUser,
+    qdrant_client: QdrantDep,
+    session: SessionDep,
+) -> ExperienceQuestionMatchResult:
     results = await service.get_experiences_with_question_similarity(
         client=qdrant_client,
         session=session,

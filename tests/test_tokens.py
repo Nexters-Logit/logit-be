@@ -55,17 +55,17 @@ def test_get_balance_no_record(client: TestClient, session: Session) -> None:
     # 안전망(grant_signup_bonus 멱등 재시도)을 통해 함께 자동 지급된다.
     # make_user()는 OAuth 가입 플로우를 거치지 않으므로 signup_bonus_granted가
     # False인 상태 — 이 조회에서 안전망이 지급해준다.
-    assert data["monthly_grant_received"] is True
-    assert data["attendance_received"] is True
-    assert data["signup_bonus_received"] is True
+    assert data["monthly_grant_amount"] == PLAN_MONTHLY_TOKENS["free"]
+    assert data["attendance_amount"] > 0
     assert data["signup_bonus_amount"] == SIGNUP_BONUS_TOKENS
     assert data["balance"] == (
         PLAN_MONTHLY_TOKENS["free"] + data["attendance_amount"] + SIGNUP_BONUS_TOKENS
     )
+    # 지급/출석/가입보너스만 있었고 사용 거래는 없었으므로 사용량은 0이어야 한다.
+    assert data["monthly_used"] == 0
 
     # 두 번째 조회에서는 안전망도 재지급하지 않는다 (멱등)
     second = client.get("/api/v1/tokens/balance", headers=auth_header(token)).json()
-    assert second["signup_bonus_received"] is False
     assert second["signup_bonus_amount"] == 0
     assert second["balance"] == data["balance"]
 
@@ -208,12 +208,10 @@ def test_referral_reward_notification_claimed_once(client: TestClient, session: 
     client.post("/api/v1/users/referral/apply", headers=auth_header(invitee_token), json={"code": code})
 
     first = client.get("/api/v1/tokens/balance", headers=auth_header(inviter_token)).json()
-    assert first["referral_reward_received"] is True
     assert first["referral_reward_amount"] == REFERRAL_TOKENS
     assert first["referral_reward_count"] == 1
 
     second = client.get("/api/v1/tokens/balance", headers=auth_header(inviter_token)).json()
-    assert second["referral_reward_received"] is False
     assert second["referral_reward_amount"] == 0
     assert second["referral_reward_count"] == 0
 

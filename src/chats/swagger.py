@@ -1,9 +1,17 @@
 from fastapi import status
 
 GET_CHAT_HISTORY_SWAGGER = {
-    "summary": "채팅 히스토리 조회",
+    "summary": "채팅 히스토리 조회 (레거시, 하위 호환용)",
     "description": """
 특정 문항(Question)에 대한 채팅 히스토리를 조회합니다.
+
+> **신규 클라이언트는 대신 아래를 사용하세요** — 이 API는 프로젝트/문항/채팅/사용량을
+> 한 응답에 모두 담아 과도하게 무거우며, 그중 일부(remaining_chats/remaining_drafts)는
+> 실사용량을 반영하지 못하는 값입니다. 기존 클라이언트 호환을 위해 유지만 합니다.
+> - `GET /projects/{project_id}` — 프로젝트 정보
+> - `GET /projects/{project_id}/questions/{question_id}` — 문항 + 저장된 답변
+> - `GET /projects/{project_id}/questions/{question_id}/chats` — 채팅 메시지만
+> - `GET /tokens/balance` — 토큰 잔액
 
 ## 페이지네이션
 
@@ -103,6 +111,52 @@ GET /projects/chats/{question_id}?cursor=1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed&si
                                 "remaining_chats": 10
                             }
                         }
+                    }
+                }
+            },
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "문항을 찾을 수 없음",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Question not found"}
+                }
+            },
+        },
+    },
+}
+
+GET_CHAT_MESSAGES_SWAGGER = {
+    "summary": "채팅 메시지 목록 조회",
+    "description": """
+특정 문항(Question)의 채팅 메시지만 조회합니다 (Cursor 기반 페이지네이션).
+
+프로젝트 정보나 문항/저장된 답변이 필요하면 각각
+`GET /projects/{project_id}`, `GET /projects/{project_id}/questions/{question_id}`를
+별도로 호출하세요.
+
+**쿼리 파라미터:**
+- `cursor`: 다음 페이지 조회용 (이전 응답의 `next_cursor` 값)
+- `size`: 한 페이지에 가져올 메시지 수 (기본값: 20, 최대: 100)
+""",
+    "responses": {
+        status.HTTP_200_OK: {
+            "description": "채팅 메시지 조회 성공",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "chats": [
+                            {
+                                "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+                                "role": "user",
+                                "content": "협업 경험 써줘",
+                                "is_draft": False,
+                                "created_at": "2026-01-20T10:00:00Z"
+                            }
+                        ],
+                        "experience_ids": ["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+                        "next_cursor": None,
+                        "has_more": False
                     }
                 }
             },
