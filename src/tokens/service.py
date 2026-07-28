@@ -37,7 +37,10 @@ async def get_or_create_balance(
     with_lock: bool = False,
 ) -> UserToken:
     """유저 토큰 레코드를 조회하거나 초기 생성한다."""
-    stmt = select(UserToken).where(UserToken.user_id == user_id)
+    # SQLModel 클래스 속성 비교가 정적 타입 체커(mypy/pyrefly)엔 plain bool로 보여
+    # ColumnElement[bool]을 요구하는 .where()와 타입이 안 맞다고 오탐한다.
+    # 런타임에는 SQLAlchemy가 정상적인 ColumnElement로 치환하므로 무해한 오탐이다.
+    stmt = select(UserToken).where(UserToken.user_id == user_id)  # type: ignore[arg-type]
     if with_lock:
         stmt = stmt.with_for_update()
     result = await session.execute(stmt)
@@ -53,8 +56,9 @@ async def get_or_create_balance(
 
 async def get_balance(session: AsyncSession, user_id: UUID) -> int:
     """현재 토큰 잔액 반환 (월별 지급 없이 단순 조회)."""
+    # 위 get_or_create_balance와 같은 이유의 오탐 (SQLModel 속성 타입 vs 런타임 컬럼 객체).
     result = await session.execute(
-        select(UserToken.balance).where(UserToken.user_id == user_id)
+        select(UserToken.balance).where(UserToken.user_id == user_id)  # type: ignore[call-overload]
     )
     balance = result.scalar_one_or_none()
     return balance or 0
@@ -204,11 +208,12 @@ async def get_monthly_usage(
     (월 지급/가입 보너스/출석/초대 등 지급성 거래는 집계에서 제외)
     """
     period_start = _current_billing_period_start(subscription)
+    # 아래 세 조건 모두 SQLModel 속성 타입 vs 런타임 컬럼 객체 오탐 (get_or_create_balance 참고).
     result = await session.execute(
         select(func.coalesce(func.sum(TokenTransaction.amount), 0)).where(
-            TokenTransaction.user_id == user_id,
-            TokenTransaction.type.in_(_USAGE_TX_TYPES),
-            TokenTransaction.created_at >= period_start,
+            TokenTransaction.user_id == user_id,  # type: ignore[arg-type]
+            TokenTransaction.type.in_(_USAGE_TX_TYPES),  # type: ignore[attr-defined]
+            TokenTransaction.created_at >= period_start,  # type: ignore[arg-type]
         )
     )
     net = result.scalar_one()
@@ -309,9 +314,10 @@ async def _init_pool_if_needed(redis: Redis, session: AsyncSession) -> int:
     if cached is not None:
         return int(cached)
 
+    # SQLModel 속성 타입 vs 런타임 컬럼 객체 오탐 (get_or_create_balance 참고).
     result = await session.execute(
         select(func.coalesce(func.sum(TokenTransaction.amount), 0)).where(
-            TokenTransaction.type == TokenTransactionType.ATTENDANCE
+            TokenTransaction.type == TokenTransactionType.ATTENDANCE  # type: ignore[arg-type]
         )
     )
     distributed = result.scalar_one()
