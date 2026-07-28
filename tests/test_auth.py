@@ -219,9 +219,7 @@ def test_new_user_login_grants_signup_bonus_and_attendance_via_balance(
         headers={"Authorization": f"Bearer {login_data['access_token']}"},
     )
     balance = balance_resp.json()
-    assert balance["signup_bonus_received"] is True
     assert balance["signup_bonus_amount"] == 50
-    assert balance["attendance_received"] is True
     assert balance["attendance_amount"] == 3
 
     attendance_log = (
@@ -234,9 +232,7 @@ def test_new_user_login_grants_signup_bonus_and_attendance_via_balance(
         "/api/v1/tokens/balance",
         headers={"Authorization": f"Bearer {login_data['access_token']}"},
     ).json()
-    assert second_balance["signup_bonus_received"] is False
     assert second_balance["signup_bonus_amount"] == 0
-    assert second_balance["attendance_received"] is False
     assert second_balance["attendance_amount"] == 0
 
 

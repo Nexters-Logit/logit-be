@@ -49,6 +49,11 @@ class TokenTransaction(SQLModel, table=True):
     __tablename__ = "token_transactions"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
+    # 여기서는 index=False이지만, 마이그레이션(n9o0p1q2r3s4/o0p1q2r3s4t5)에서
+    # (user_id, created_at) 복합 인덱스(ix_token_tx_user_created)를 이미 생성해뒀다.
+    # user_id 단독 인덱스가 아니라 이 복합 인덱스로 등치(user_id)+범위(created_at)
+    # 조회를 커버하므로, 여기서 index=True로 바꾸면 alembic autogenerate가 중복되는
+    # 단일 컬럼 인덱스를 추가로 제안하게 된다 — 절대 index=True로 바꾸지 말 것.
     user_id: UUID = Field(index=False)
     amount: int  # 양수=지급, 음수=차감
     # 마이그레이션이 이 컬럼을 순수 VARCHAR(30)으로 생성하므로, SQLModel의 기본
