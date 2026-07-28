@@ -184,6 +184,37 @@ def _plan_key(subscription: Subscription | None) -> str:
     return subscription.plan.value  # "lite" | "pro"
 
 
+# 이번 결제 주기 "사용량" 집계에 포함할 거래 타입.
+# CHAT_USAGE/DRAFT_USAGE(차감)와 CHAT_REFUND(환불로 순 사용량에서 상쇄)만 포함하고,
+# ADMIN_GRANT/ADMIN_RESET 같은 운영자 조정은 "사용"이 아니므로 제외한다.
+_USAGE_TX_TYPES = (
+    TokenTransactionType.CHAT_USAGE,
+    TokenTransactionType.DRAFT_USAGE,
+    TokenTransactionType.CHAT_REFUND,
+)
+
+
+async def get_monthly_usage(
+    session: AsyncSession,
+    user_id: UUID,
+    subscription: Subscription | None,
+) -> int:
+    """
+    이번 결제 주기 동안 실제로 소모한 토큰 순수량을 반환한다.
+    (월 지급/가입 보너스/출석/초대 등 지급성 거래는 집계에서 제외)
+    """
+    period_start = _current_billing_period_start(subscription)
+    result = await session.execute(
+        select(func.coalesce(func.sum(TokenTransaction.amount), 0)).where(
+            TokenTransaction.user_id == user_id,
+            TokenTransaction.type.in_(_USAGE_TX_TYPES),
+            TokenTransaction.created_at >= period_start,
+        )
+    )
+    net = result.scalar_one()
+    return max(0, -net)
+
+
 async def ensure_monthly_tokens(
     session: AsyncSession,
     user_id: UUID,

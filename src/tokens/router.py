@@ -17,6 +17,7 @@ from .service import (
     claim_referral_notification,
     claim_signup_bonus_notification,
     ensure_monthly_tokens,
+    get_monthly_usage,
     grant_signup_bonus,
 )
 
@@ -43,7 +44,7 @@ async def get_token_balance(
     """
     subscription = await get_active_subscription(session, current_user.id, SubscriptionType.LOGIT)
 
-    was_granted, granted_amount, token = await ensure_monthly_tokens(session, current_user.id, subscription)
+    _, granted_amount, token = await ensure_monthly_tokens(session, current_user.id, subscription)
 
     redis = await get_redis()
 
@@ -66,6 +67,8 @@ async def get_token_balance(
         fallback_monthly_tokens=PLAN_MONTHLY_TOKENS[plan],
     )
 
+    monthly_used = await get_monthly_usage(session, current_user.id, subscription)
+
     balance = token.balance
     await session.commit()
 
@@ -73,13 +76,10 @@ async def get_token_balance(
         balance=balance,
         plan=plan,
         monthly_tokens=plan_config.monthly_tokens,
-        monthly_grant_received=was_granted,
+        monthly_used=monthly_used,
         monthly_grant_amount=granted_amount,
-        signup_bonus_received=signup_bonus_amount > 0,
         signup_bonus_amount=signup_bonus_amount,
-        attendance_received=attendance_received,
         attendance_amount=ATTENDANCE_TOKENS if attendance_received else 0,
-        referral_reward_received=referral_count > 0,
         referral_reward_amount=referral_amount,
         referral_reward_count=referral_count,
     )
