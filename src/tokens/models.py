@@ -20,6 +20,7 @@ class TokenTransactionType(str, Enum):
     CHAT_REFUND = "chat_refund"          # 채팅/초안 실패 또는 비용 조정 환불 (+)
     ADMIN_GRANT = "admin_grant"          # 운영자 수동 지급
     ADMIN_RESET = "admin_reset"          # 운영자 수동 초기화
+    MONTHLY_RESET = "monthly_reset"      # 새 결제주기 시작 시 이월 없이 잔액 초기화 (음수)
 
 
 class UserToken(SQLModel, table=True):

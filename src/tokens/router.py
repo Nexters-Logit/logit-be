@@ -18,6 +18,7 @@ from .service import (
     claim_signup_bonus_notification,
     ensure_monthly_tokens,
     get_monthly_usage,
+    get_today_received,
     grant_signup_bonus,
 )
 
@@ -68,6 +69,7 @@ async def get_token_balance(
     )
 
     monthly_used = await get_monthly_usage(session, current_user.id, subscription)
+    today_received = await get_today_received(session, current_user.id)
 
     balance = token.balance
     await session.commit()
@@ -77,6 +79,7 @@ async def get_token_balance(
         plan=plan,
         monthly_tokens=plan_config.monthly_tokens,
         monthly_used=monthly_used,
+        today_received_amount=today_received,
         monthly_grant_amount=granted_amount,
         signup_bonus_amount=signup_bonus_amount,
         attendance_amount=ATTENDANCE_TOKENS if attendance_received else 0,

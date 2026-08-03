@@ -220,6 +220,22 @@ async def get_monthly_usage(
     return max(0, -net)
 
 
+async def get_today_received(session: AsyncSession, user_id: UUID) -> int:
+    """
+    오늘(UTC 자정 기준) 지급받은 토큰 총량을 반환한다 (지급성/양수 거래만 합산).
+    결제 주기 앵커와 무관하게 순수 캘린더 날짜 기준이다.
+    """
+    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    result = await session.execute(
+        select(func.coalesce(func.sum(TokenTransaction.amount), 0)).where(
+            TokenTransaction.user_id == user_id,  # type: ignore[arg-type]
+            TokenTransaction.amount > 0,  # type: ignore[arg-type]
+            TokenTransaction.created_at >= today_start,  # type: ignore[arg-type]
+        )
+    )
+    return result.scalar_one()
+
+
 async def ensure_monthly_tokens(
     session: AsyncSession,
     user_id: UUID,
@@ -227,6 +243,12 @@ async def ensure_monthly_tokens(
 ) -> tuple[bool, int, UserToken]:
     """
     이번 결제 주기 토큰을 아직 지급하지 않았으면 지급한다.
+
+    토큰 이월 없음 정책 — 새 주기 지급 시, 이전 주기에서 남은 잔액(플랜 할당량 잔여분+
+    출석/추천/가입 보너스 등 미사용분 전부 포함)을 먼저 리셋한 뒤 이번 주기 할당량만큼
+    새로 채운다. 유저별 리셋 시점은 subscription.started_at의 "일(day)"을 앵커로 하므로
+    (무료는 매월 1일) 서로 다를 수 있다.
+
     Returns (was_granted, amount_granted, token)
     """
     token = await get_or_create_balance(session, user_id, with_lock=True)
@@ -250,14 +272,20 @@ async def ensure_monthly_tokens(
     )
     amount = plan_config.monthly_tokens
 
-    token.balance += amount
+    if token.balance != 0:
+        await _record_transaction(
+            session, user_id, -token.balance, TokenTransactionType.MONTHLY_RESET,
+            f"{plan} 플랜 신규 주기 시작 — 이월 없이 잔액 초기화 (기존 {token.balance}토큰 소멸)",
+        )
+
+    token.balance = amount
     token.last_monthly_grant_at = datetime.now(timezone.utc)
     token.updated_at = datetime.now(timezone.utc)
     await _record_transaction(
         session, user_id, amount, TokenTransactionType.MONTHLY_GRANT,
         f"{plan} 플랜 월 토큰 지급"
     )
-    logger.info("Monthly tokens granted: user=%s plan=%s amount=%d", user_id, plan, amount)
+    logger.info("Monthly tokens granted (reset, no carry-over): user=%s plan=%s amount=%d", user_id, plan, amount)
     return True, amount, token
 
 
