@@ -13,7 +13,12 @@ from src.subscription.models import SubscriptionType
 from src.users.dependencies import CurrentUser
 
 from . import service
-from .schemas import PaymentHistoryItem, PaymentInitiateRequest, PaymentInitiateResponse
+from .schemas import (
+    AdminActivateSubscriptionRequest,
+    PaymentHistoryItem,
+    PaymentInitiateRequest,
+    PaymentInitiateResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +108,43 @@ async def admin_deactivate_subscription(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except Exception as e:
         logger.error("어드민 구독 비활성화 오류: %s", e)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+
+
+@router.post(
+    "/internal/subscriptions/{user_id}/{sub_type}/activate",
+    status_code=status.HTTP_204_NO_CONTENT,
+    include_in_schema=False,
+)
+async def admin_activate_subscription(
+    user_id: UUID,
+    sub_type: SubscriptionType,
+    req: AdminActivateSubscriptionRequest,
+    x_admin_secret: str | None = Header(None, alias="X-Admin-Secret"),
+    session: AsyncSession = Depends(get_async_db),
+) -> None:
+    """
+    어드민 전용 — 구독 수동 활성화.
+
+    PayApp 대시보드에서는 결제가 승인됐지만 웹훅 처리 실패 등으로 서버에
+    구독이 반영되지 않은 사용자를 구제하기 위한 엔드포인트.
+    X-Admin-Secret 헤더 필수.
+    """
+    if not settings.ADMIN_SECRET or not secrets.compare_digest(x_admin_secret or "", settings.ADMIN_SECRET):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+
+    try:
+        await service.admin_activate_subscription(
+            session, user_id, sub_type, req.plan,
+            rebill_no=req.rebill_no,
+            mul_no=req.mul_no,
+            amount=req.amount,
+            admin_notes=req.notes or "관리자 수동 활성화",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        logger.error("어드민 구독 수동 활성화 오류: %s", e)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
 
 
