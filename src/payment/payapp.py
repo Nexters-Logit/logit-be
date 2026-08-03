@@ -96,13 +96,16 @@ async def cancel_rebill(
     rebill_no: str,
 ) -> dict[str, str]:
     """
-    PayApp rebillOff 호출 — 정기결제를 해지한다.
+    PayApp rebillCancel 호출 — 정기결제를 완전히 해지한다.
+
+    "rebillOff"는 PayApp API에 존재하지 않는 cmd다 (errno=70040, "cmd 값을 확인
+    하세요"로 항상 실패했음). 정확한 cmd는 "rebillCancel"이다.
 
     Returns:
         PayApp 응답 dict. 성공 시 state='1'.
     """
     payload = {
-        "cmd": "rebillOff",
+        "cmd": "rebillCancel",
         "userid": userid,
         "linkkey": linkkey,
         "rebill_no": rebill_no,
