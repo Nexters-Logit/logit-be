@@ -48,6 +48,16 @@ class PaymentInitiateResponse(BaseModel):
     rebill_no: str = Field(description="정기결제(재청구) 식별을 위해 결제사가 발급한 빌링 번호")
 
 
+class AdminActivateSubscriptionRequest(BaseModel):
+    """PayApp에서는 승인됐지만 웹훅 미반영 등으로 구독이 활성화되지 않은 사용자를 어드민이 수동 구제할 때 사용."""
+
+    plan: SubscriptionPlan = Field(description="활성화할 플랜")
+    rebill_no: str | None = Field(default=None, description="PayApp 빌링 번호 (알고 있으면 결제 이력에 기록)")
+    mul_no: str | None = Field(default=None, description="PayApp 거래번호 (알고 있으면 결제 이력에 기록)")
+    amount: int | None = Field(default=None, description="결제 금액. 미지정 시 현재 plan 가격을 사용")
+    notes: str | None = Field(default=None, description="관리자 메모 (구제 사유 등)")
+
+
 PAY_STATE_LABEL: dict[int, str] = {
     4: "결제완료",
     8: "취소",
