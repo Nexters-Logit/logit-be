@@ -122,26 +122,13 @@ async def cancel_rebill(
     return _parse_response(resp.text)
 
 
-async def cancel_payment(
-    *,
-    userid: str,
-    linkkey: str,
-    mul_no: str,
-) -> dict[str, str]:
-    """
-    PayApp cancel 호출 — 단건 결제를 취소/환불한다.
-
-    Args:
-        mul_no: PayApp 거래번호 (결제 완료 웹훅의 mul_no)
-
-    Returns:
-        PayApp 응답 dict. 성공 시 state='1'.
-    """
+async def _call_cancel_cmd(cmd: str, *, userid: str, linkkey: str, mul_no: str, cancel_memo: str) -> dict[str, str]:
     payload = {
-        "cmd": "cancel",
+        "cmd": cmd,
         "userid": userid,
         "linkkey": linkkey,
         "mul_no": mul_no,
+        "cancelmemo": cancel_memo,
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
@@ -153,3 +140,36 @@ async def cancel_payment(
         resp.raise_for_status()
 
     return _parse_response(resp.text)
+
+
+async def cancel_payment(
+    *,
+    userid: str,
+    linkkey: str,
+    mul_no: str,
+    cancel_memo: str = "관리자 환불",
+) -> dict[str, str]:
+    """
+    단건 결제를 취소/환불한다. ("cmd=cancel"은 PayApp API에 존재하지 않는
+    값이라 errno=70040으로 항상 실패했음 — 정확한 cmd는 정산 여부에 따라 둘로
+    나뉜다.)
+
+    1. paycancel(정산 전 즉시 취소)을 먼저 시도한다.
+    2. 이미 정산되어 실패하면 paycancelreq(정산 후 환불 요청)로 재시도한다.
+
+    Args:
+        mul_no: PayApp 거래번호 (결제 완료 웹훅의 mul_no)
+        cancel_memo: PayApp이 요구하는 취소/환불 사유 메모 (필수 파라미터)
+
+    Returns:
+        PayApp 응답 dict. 성공 시 state='1'.
+    """
+    result = await _call_cancel_cmd(
+        "paycancel", userid=userid, linkkey=linkkey, mul_no=mul_no, cancel_memo=cancel_memo,
+    )
+    if result.get("state") == "1":
+        return result
+
+    return await _call_cancel_cmd(
+        "paycancelreq", userid=userid, linkkey=linkkey, mul_no=mul_no, cancel_memo=cancel_memo,
+    )

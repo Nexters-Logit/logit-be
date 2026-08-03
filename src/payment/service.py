@@ -755,6 +755,7 @@ async def refund_payment(
             userid=settings.PAYAPP_USERID,
             linkkey=settings.PAYAPP_LINKKEY,
             mul_no=record.mul_no,
+            cancel_memo=admin_notes,
         )
     except Exception as e:
         logger.error("PayApp 환불 오류: payment_id=%s mul_no=%s error=%s", payment_id, record.mul_no, e)
