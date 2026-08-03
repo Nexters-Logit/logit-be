@@ -10,6 +10,9 @@ class TokenBalanceResponse(BaseModel):
     monthly_used: int = Field(
         description="이번 결제 주기 동안 실제로 소모한 토큰 순수량(채팅/초안 사용 - 환불, 관리자 조정 제외)"
     )
+    today_received_amount: int = Field(
+        default=0, description="오늘(자정 기준) 지급받은 토큰 총량(지급성 거래만 합산, 결제 주기와 무관)"
+    )
     monthly_grant_amount: int = Field(
         default=0, description="이번 요청 처리 중 이번 달 월간 토큰이 방금 새로 지급됐다면 그 수량(아니면 0)"
     )
